@@ -1,18 +1,24 @@
 import os
+from pathlib import Path
 
 from src.models import Target
 
-# Application environment
+BASE_DIR = Path(__file__).resolve().parent.parent
+TARGETS_DIR = BASE_DIR / "src" / "data" / "targets"
+
 ENVIRONMENT = os.getenv("APP_ENV", "local")
 
 # Target configuration
 TARGET = Target(
-    object_type="pen",
-    color="blue"
+    object_type="cup",
+    reference_directory=TARGETS_DIR / "cup"
 )
 
-# Recognition configuration
+# Recognition model
+MODEL_PATH = "yolo11n.pt"
+
 CONFIDENCE_THRESHOLD = 0.70
+SIMILARITY_THRESHOLD = 0.85
 
 # GPIO configuration
 GREEN_LED_PIN = 17

@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 
 
 class MatchResult(Enum):
@@ -12,11 +13,12 @@ class MatchResult(Enum):
 @dataclass(frozen=True)
 class Target:
     object_type: str
-    color: str
+    reference_directory: Path
 
 
 @dataclass(frozen=True)
 class DetectedObject:
     object_type: str
-    color: str | None
     confidence: float
+    bounding_box: tuple[int, int, int, int] | None = None
+    similarity: float | None = None

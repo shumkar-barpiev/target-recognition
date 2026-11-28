@@ -6,10 +6,12 @@ class TargetMatcher:
     def __init__(
             self,
             target: Target,
-            confidence_threshold: float = 0.70
+            confidence_threshold: float = 0.70,
+            similarity_threshold: float = 0.85
     ):
         self.target = target
         self.confidence_threshold = confidence_threshold
+        self.similarity_threshold = similarity_threshold
 
     def evaluate(
             self,
@@ -25,10 +27,10 @@ class TargetMatcher:
         if detected.object_type.lower() != self.target.object_type.lower():
             return MatchResult.NO_MATCH
 
-        if detected.color is None:
+        if detected.similarity is None:
             return MatchResult.IDLE
 
-        if detected.color.lower() != self.target.color.lower():
-            return MatchResult.PARTIAL_MATCH
+        if detected.similarity >= self.similarity_threshold:
+            return MatchResult.FULL_MATCH
 
-        return MatchResult.FULL_MATCH
+        return MatchResult.PARTIAL_MATCH
