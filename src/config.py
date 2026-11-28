@@ -1,7 +1,9 @@
+import os
+
 from src.models import Target
 
 # Application environment
-ENVIRONMENT = "local"
+ENVIRONMENT = os.getenv("APP_ENV", "local")
 
 # Target configuration
 TARGET = Target(
@@ -12,7 +14,7 @@ TARGET = Target(
 # Recognition configuration
 CONFIDENCE_THRESHOLD = 0.70
 
-# GPIO configuration (BCM)
+# GPIO configuration
 GREEN_LED_PIN = 17
 YELLOW_LED_PIN = 27
 RED_LED_PIN = 22
