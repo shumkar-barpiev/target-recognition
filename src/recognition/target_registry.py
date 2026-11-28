@@ -1,3 +1,6 @@
+import hashlib
+from pathlib import Path
+
 import cv2
 import numpy as np
 
@@ -9,9 +12,11 @@ class TargetRegistry:
 
     def __init__(
             self,
-            feature_extractor: FeatureExtractor
+            feature_extractor: FeatureExtractor,
+            cache_directory: Path | None = None
     ):
         self.feature_extractor = feature_extractor
+        self.cache_directory = cache_directory
 
     def register(
             self,
@@ -33,8 +38,26 @@ class TargetRegistry:
 
         for image_path in sorted(directory.iterdir()):
 
-            if image_path.suffix.lower() not in supported_formats:
+            if not image_path.is_file() or image_path.suffix.lower() not in supported_formats:
                 continue
+
+            cache_path = None
+            if self.cache_directory is not None:
+                digest = hashlib.sha256(
+                    self.feature_extractor.CACHE_VERSION.encode() + image_path.read_bytes()
+                ).hexdigest()
+                cache_path = self.cache_directory / f"{digest}.npy"
+                try:
+                    features = np.load(cache_path, allow_pickle=False)
+                    if (features.ndim == 1 and features.size > 0
+                            and np.issubdtype(features.dtype, np.floating)
+                            and np.isfinite(features).all()
+                            and np.isclose(np.linalg.norm(features), 1.0)):
+                        reference_features.append(features)
+                        print(f"[TARGET] Cached: {image_path.name}")
+                        continue
+                except (OSError, ValueError, EOFError):
+                    pass
 
             image = cv2.imread(str(image_path))
 
@@ -43,6 +66,13 @@ class TargetRegistry:
                 continue
 
             features = self.feature_extractor.extract(image)
+
+            if cache_path is not None:
+                try:
+                    cache_path.parent.mkdir(parents=True, exist_ok=True)
+                    np.save(cache_path, features, allow_pickle=False)
+                except OSError as error:
+                    print(f"[TARGET] Could not cache {image_path.name}: {error}")
 
             reference_features.append(features)
 

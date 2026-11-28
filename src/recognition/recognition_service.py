@@ -1,4 +1,6 @@
 from dataclasses import replace
+from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 
@@ -15,20 +17,25 @@ class RecognitionService:
             self,
             target: Target,
             confidence_threshold: float = 0.70,
-            model_path: str = "yolo11n.pt"
+            model_path: str = "yolo11n.pt",
+            image_size: int = 320,
+            cache_directory: Path | None = None
     ):
         self.target = target
+        self.last_timings_ms = {"detection": 0.0, "features": 0.0}
 
         self.object_detector = ObjectDetector(
             model_path=model_path,
-            confidence_threshold=confidence_threshold
+            confidence_threshold=confidence_threshold,
+            image_size=image_size
         )
 
         self.feature_extractor = FeatureExtractor()
         self.similarity_matcher = SimilarityMatcher()
 
         registry = TargetRegistry(
-            self.feature_extractor
+            self.feature_extractor,
+            cache_directory=cache_directory
         )
 
         self.reference_features = registry.register(target)
@@ -38,7 +45,10 @@ class RecognitionService:
             frame: np.ndarray
     ) -> DetectedObject | None:
 
+        self.last_timings_ms = {"detection": 0.0, "features": 0.0}
+        started = perf_counter()
         objects = self.object_detector.detect(frame)
+        self.last_timings_ms["detection"] = (perf_counter() - started) * 1000
 
         if not objects:
             return None
@@ -69,9 +79,11 @@ class RecognitionService:
         if cropped_object.size == 0:
             return detected
 
+        started = perf_counter()
         detected_features = self.feature_extractor.extract(
             cropped_object
         )
+        self.last_timings_ms["features"] = (perf_counter() - started) * 1000
 
         similarity = self.similarity_matcher.compare(
             detected_features,

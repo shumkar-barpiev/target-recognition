@@ -10,20 +10,36 @@ ENVIRONMENT = os.getenv("APP_ENV", "local")
 
 # Target configuration
 TARGET = Target(
-    object_type="cup",
-    reference_directory=TARGETS_DIR / "cup"
+    object_type="bottle",
+    reference_directory=TARGETS_DIR / "bottle"
 )
 
 # Recognition model
-MODEL_PATH = "yolo11n.pt"
+MODEL_PATH = os.getenv("MODEL_PATH", "yolo11n.pt")
+INFERENCE_IMAGE_SIZE = int(os.getenv("INFERENCE_IMAGE_SIZE", "320"))
+MAX_RECOGNITION_FPS = float(os.getenv("MAX_RECOGNITION_FPS", "2"))
+STATE_CHANGE_DELAY = float(os.getenv("STATE_CHANGE_DELAY", "2"))
+CPU_THREADS = int(os.getenv("CPU_THREADS", "2"))
+LOG_PERFORMANCE = os.getenv("LOG_PERFORMANCE", "0") == "1"
+REFERENCE_CACHE_DIR = BASE_DIR / "outputs" / "reference_features"
+
+if INFERENCE_IMAGE_SIZE <= 0 or INFERENCE_IMAGE_SIZE % 32:
+    raise ValueError("INFERENCE_IMAGE_SIZE must be a positive multiple of 32")
+if not 0 < MAX_RECOGNITION_FPS < float("inf"):
+    raise ValueError("MAX_RECOGNITION_FPS must be finite and positive")
+if CPU_THREADS < 1:
+    raise ValueError("CPU_THREADS must be positive")
+if not 0 <= STATE_CHANGE_DELAY < float("inf"):
+    raise ValueError("STATE_CHANGE_DELAY must be finite and nonnegative")
 
 CONFIDENCE_THRESHOLD = 0.70
-SIMILARITY_THRESHOLD = 0.85
+SIMILARITY_THRESHOLD = 0.40
+PARTIAL_SIMILARITY_THRESHOLD = 0.20
 
 # GPIO configuration
 GREEN_LED_PIN = 17
-YELLOW_LED_PIN = 27
-RED_LED_PIN = 22
+YELLOW_LED_PIN = 22
+RED_LED_PIN = 27
 
 # Camera configuration
 CAMERA_INDEX = 0

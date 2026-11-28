@@ -1,11 +1,21 @@
+from time import monotonic, sleep
+
 import cv2
+import torch
 
 from src.config import (
     ENVIRONMENT,
     TARGET,
     MODEL_PATH,
+    INFERENCE_IMAGE_SIZE,
+    MAX_RECOGNITION_FPS,
+    STATE_CHANGE_DELAY,
+    CPU_THREADS,
+    LOG_PERFORMANCE,
+    REFERENCE_CACHE_DIR,
     CONFIDENCE_THRESHOLD,
     SIMILARITY_THRESHOLD,
+    PARTIAL_SIMILARITY_THRESHOLD,
     GREEN_LED_PIN,
     YELLOW_LED_PIN,
     RED_LED_PIN
@@ -20,6 +30,7 @@ from src.hardware.gpio_led_controller import GPIOLEDController
 
 from src.recognition.recognition_service import RecognitionService
 from src.recognition.target_matcher import TargetMatcher
+from src.recognition.result_stabilizer import ResultStabilizer
 
 
 def create_led_controller() -> LEDController:
@@ -37,22 +48,33 @@ def create_led_controller() -> LEDController:
 
 
 def main():
+    torch.set_num_threads(CPU_THREADS)
+    cv2.setNumThreads(CPU_THREADS)
+
     recognition_service = RecognitionService(
         target=TARGET,
         confidence_threshold=CONFIDENCE_THRESHOLD,
-        model_path=MODEL_PATH
+        model_path=MODEL_PATH,
+        image_size=INFERENCE_IMAGE_SIZE,
+        cache_directory=REFERENCE_CACHE_DIR
     )
 
     matcher = TargetMatcher(
         target=TARGET,
         confidence_threshold=CONFIDENCE_THRESHOLD,
-        similarity_threshold=SIMILARITY_THRESHOLD
+        similarity_threshold=SIMILARITY_THRESHOLD,
+        partial_similarity_threshold=PARTIAL_SIMILARITY_THRESHOLD
     )
 
     camera = create_camera_controller()
     led_controller = create_led_controller()
 
+    stabilizer = ResultStabilizer(STATE_CHANGE_DELAY)
     previous_result = None
+    detected = None
+    next_recognition = 0.0
+    next_performance_log = 0.0
+    recognition_interval = 1.0 / MAX_RECOGNITION_FPS
 
     print(f"Environment: {ENVIRONMENT}")
     print(f"Target category: {TARGET.object_type}")
@@ -69,9 +91,31 @@ def main():
                 print("Failed to capture frame")
                 break
 
+            # Keep draining capture while waiting; never queue old frames.
+            # Retain the latest measured overlay between recognition cycles.
+            if monotonic() < next_recognition:
+                if ENVIRONMENT == "local":
+                    draw_detection(frame, detected, stabilizer.current_result)
+                    cv2.imshow("Target Recognition", frame)
+                    if cv2.waitKey(1) & 0xFF == ord("q"):
+                        break
+                sleep(0.005)
+                continue
+
+            started = monotonic()
+            next_recognition = started + recognition_interval
             detected = recognition_service.recognize(frame)
 
-            result = matcher.evaluate(detected)
+            result = stabilizer.update(matcher.evaluate(detected))
+
+            if LOG_PERFORMANCE and monotonic() >= next_performance_log:
+                timings = recognition_service.last_timings_ms
+                print(
+                    f"[PERF] detection={timings['detection']:.1f}ms "
+                    f"features={timings['features']:.1f}ms "
+                    f"recognition={(monotonic() - started) * 1000:.1f}ms"
+                )
+                next_performance_log = monotonic() + 5.0
 
             if result != previous_result:
 
@@ -91,8 +135,7 @@ def main():
 
             if ENVIRONMENT == "local":
 
-                if detected is not None:
-                    draw_detection(frame, detected, result)
+                draw_detection(frame, detected, result)
 
                 cv2.imshow("Target Recognition", frame)
 
@@ -103,11 +146,14 @@ def main():
         print("\nApplication stopped")
 
     finally:
-        camera.close()
-        led_controller.close()
-
-        if ENVIRONMENT == "local":
-            cv2.destroyAllWindows()
+        try:
+            camera.close()
+        finally:
+            try:
+                led_controller.close()
+            finally:
+                if ENVIRONMENT == "local":
+                    cv2.destroyAllWindows()
 
 
 def draw_detection(frame, detected, result):
@@ -120,7 +166,7 @@ def draw_detection(frame, detected, result):
 
     color = colors[result]
 
-    if detected.bounding_box is not None:
+    if detected is not None and detected.bounding_box is not None:
 
         x1, y1, x2, y2 = detected.bounding_box
 

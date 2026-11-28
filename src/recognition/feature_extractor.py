@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 import torch
+import torchvision
 
 from PIL import Image
 from torch import nn
@@ -11,6 +12,12 @@ from torchvision.models import (
 
 
 class FeatureExtractor:
+
+    # Bump when weights, preprocessing, or feature extraction changes.
+    CACHE_VERSION = (
+        f"mobilenet-v3-small-imagenet1k-v1-features-v1-"
+        f"{torch.__version__}-{torchvision.__version__}"
+    )
 
     def __init__(self):
 

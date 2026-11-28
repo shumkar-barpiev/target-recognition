@@ -9,10 +9,12 @@ class ObjectDetector:
     def __init__(
             self,
             model_path: str = "yolo11n.pt",
-            confidence_threshold: float = 0.70
+            confidence_threshold: float = 0.70,
+            image_size: int = 320
     ):
-        self.model = YOLO(model_path)
+        self.model = YOLO(model_path, task="detect")
         self.confidence_threshold = confidence_threshold
+        self.image_size = image_size
 
     def detect(
             self,
@@ -22,7 +24,7 @@ class ObjectDetector:
         results = self.model.predict(
             source=frame,
             conf=self.confidence_threshold,
-            imgsz=640,
+            imgsz=self.image_size,
             device="cpu",
             verbose=False
         )
