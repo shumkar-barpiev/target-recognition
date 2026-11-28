@@ -1,0 +1,26 @@
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# PyCharm configuration
+.idea/
+
+# macOS generated files
+.DS_Store
+._*
+.AppleDouble/
+.LSOverride
+
+# Environment variables and secrets
+.env
+
+# Runtime files
+*.log
+logs/
+outputs/
