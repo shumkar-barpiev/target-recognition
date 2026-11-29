@@ -23,28 +23,49 @@ After cloning the repository, run all commands from the project root (the folder
 containing this README and `requirements.txt`). Use Python 3.10 or newer with
 compatible PyTorch and torchvision packages.
 
-Set **`TARGET` in `src/config.py`** before running on either platform:
+Select **`TARGET` as an environment variable** when launching the app on either
+platform. It defaults to `bottle`:
 
-```python
-TARGET = Target(
-    object_type="bottle",
-    reference_directory=TARGETS_DIR / "bottle"
-)
+```sh
+TARGET=bottle APP_ENV=local STATE_CHANGE_DELAY=2 python -m src.main
 ```
 
 This selects the `bottle` category and loads reference photos from
-`src/data/targets/bottle/`. To select a cup, for example, change both `"bottle"`
-values to `"cup"` and put that target's photos in `src/data/targets/cup/`.
-The category must match a label supported by the detection model. A reference
-folder does not add a new category to YOLO.
+`src/data/targets/bottle/`. To select a cup, put that target's photos in
+`src/data/targets/cup/`, then run:
+
+```sh
+TARGET=cup APP_ENV=local STATE_CHANGE_DELAY=2 python -m src.main
+```
+
+Target names are trimmed and converted to lowercase. Use a category name rather
+than a directory path. Category names containing spaces must be quoted, for
+example `TARGET="cell phone"`, with photos in `src/data/targets/cell phone/`.
+> **Warning: the object category and reference-folder name must match.**
+> `TARGET=bottle` sets `object_type="bottle"` and reads photos from
+> `src/data/targets/bottle/`. The folder must use the same lowercase name.
+> The target must also be an exact category label supported by the YOLO model.
+> For example, use `bottle`, not a custom name such as `my_bottle` or
+> `power_adapter` unless your model actually supports that label.
+> Creating a folder with an arbitrary name does not teach YOLO a new category.
+> If the expected folder is missing or has no valid photos, startup fails.
+> If the folder exists but the category is unsupported, objects may still be
+> detected under other labels, but they will not match the configured target.
+
+| Launch parameter | Required reference folder | Meaning |
+| --- | --- | --- |
+| `TARGET=bottle` | `src/data/targets/bottle/` | Compare detected bottles with the reference photos |
+| `TARGET=cup` | `src/data/targets/cup/` | Compare detected cups with the reference photos |
+| `TARGET=my_bottle` | `src/data/targets/my_bottle/` | Will not match unless the detection model supports the exact label `my_bottle` |
 
 Add several clear, tightly cropped photos of the **specific target object**, from
 different angles, as `.jpg`, `.jpeg`, or `.png` files. An empty folder prevents
 startup. Include the photos in the repository or copy them separately to the Pi.
 
-`TARGET` is a Python configuration object, **not an environment variable**.
-`STATE_CHANGE_DELAY` and `APP_ENV` are environment variables used in the commands
-below. The application does not automatically load a `.env` file.
+The `TARGET` environment variable supplies both the category and reference-folder
+name for the Python `Target` object. Switching targets requires restarting the
+app. `STATE_CHANGE_DELAY` and `APP_ENV` are also environment variables. The
+application does not automatically load a `.env` file.
 
 ## 2. Run on a computer
 
@@ -56,10 +77,10 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-With `TARGET` configured as above, run with a two-second state confirmation delay:
+Run with the bottle target and a two-second state confirmation delay:
 
 ```sh
-APP_ENV=local STATE_CHANGE_DELAY=2 python -m src.main
+TARGET=bottle APP_ENV=local STATE_CHANGE_DELAY=2 python -m src.main
 ```
 
 Allow camera access if the operating system prompts for permission. The app
@@ -108,11 +129,11 @@ Each LED circuit must have a series resistor and the correct LED polarity.
 GPIO access also requires a working GPIO Zero pin backend for your Pi model
 and appropriate device permissions.
 
-Configure **`TARGET` in `src/config.py`** and check that its reference photos are
-present on the Pi. Then run:
+Select **`TARGET` in the launch command** and check that its reference photos are
+present on the Pi. For example:
 
 ```sh
-APP_ENV=raspberry_pi STATE_CHANGE_DELAY=2 python -m src.main
+TARGET=bottle APP_ENV=raspberry_pi STATE_CHANGE_DELAY=2 python -m src.main
 ```
 
 `APP_ENV=raspberry_pi` selects **both the Picamera2 camera and real GPIO LEDs**.
@@ -132,12 +153,13 @@ inference can add further delay.
 For a three-second delay and periodic performance measurements on the Pi:
 
 ```sh
-APP_ENV=raspberry_pi STATE_CHANGE_DELAY=3 LOG_PERFORMANCE=1 python -m src.main
+TARGET=bottle APP_ENV=raspberry_pi STATE_CHANGE_DELAY=3 LOG_PERFORMANCE=1 python -m src.main
 ```
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
 | `APP_ENV` | `local` | `local` for webcam/simulated LEDs; `raspberry_pi` for Picamera2/GPIO |
+| `TARGET` | `bottle` | Category and reference folder under `src/data/targets/` |
 | `STATE_CHANGE_DELAY` | `2` | Confirmation delay in seconds; `0` disables it |
 | `MODEL_PATH` | `yolo11n.pt` | Detector weights or an exported NCNN model directory |
 | `INFERENCE_IMAGE_SIZE` | `320` | YOLO input size; a positive multiple of 32 |
@@ -168,7 +190,7 @@ on the Pi. In the Pi virtual environment:
 
 ```sh
 python -m pip install ncnn
-APP_ENV=raspberry_pi STATE_CHANGE_DELAY=2 \
+TARGET=bottle APP_ENV=raspberry_pi STATE_CHANGE_DELAY=2 \
   MODEL_PATH="$PWD/yolo11n_ncnn_model" INFERENCE_IMAGE_SIZE=320 \
   LOG_PERFORMANCE=1 python -m src.main
 ```

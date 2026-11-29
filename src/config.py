@@ -9,9 +9,13 @@ TARGETS_DIR = BASE_DIR / "src" / "data" / "targets"
 ENVIRONMENT = os.getenv("APP_ENV", "local")
 
 # Target configuration
+TARGET_NAME = os.getenv("TARGET", "bottle").strip().lower()
+if not TARGET_NAME or TARGET_NAME in {".", ".."} or "/" in TARGET_NAME or "\\" in TARGET_NAME:
+    raise ValueError("TARGET must be a nonempty category name, not a path")
+
 TARGET = Target(
-    object_type="bottle",
-    reference_directory=TARGETS_DIR / "bottle"
+    object_type=TARGET_NAME,
+    reference_directory=TARGETS_DIR / TARGET_NAME
 )
 
 # Recognition model
