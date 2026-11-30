@@ -9,6 +9,7 @@ from src.recognition.object_detector import ObjectDetector
 from src.recognition.feature_extractor import FeatureExtractor
 from src.recognition.similarity_matcher import SimilarityMatcher
 from src.recognition.target_registry import TargetRegistry
+from src.recognition.object_crop import bounding_box_area, crop_object, select_target_object
 
 
 class RecognitionService:
@@ -35,6 +36,7 @@ class RecognitionService:
 
         registry = TargetRegistry(
             self.feature_extractor,
+            self.object_detector,
             cache_directory=cache_directory
         )
 
@@ -53,30 +55,14 @@ class RecognitionService:
         if not objects:
             return None
 
-        # Select the largest detected object.
-        detected = max(
-            objects,
-            key=self._bounding_box_area
-        )
+        # Prefer the target category so a larger background object cannot hide it.
+        # Evaluate one target crop per frame to bound feature-extraction work.
+        detected = select_target_object(objects, self.target.object_type)
+        if detected is None:
+            return max(objects, key=bounding_box_area)
 
-        if detected.object_type.lower() != self.target.object_type.lower():
-            return detected
-
-        if detected.bounding_box is None:
-            return detected
-
-        x1, y1, x2, y2 = detected.bounding_box
-
-        height, width = frame.shape[:2]
-
-        x1 = max(0, min(x1, width))
-        x2 = max(0, min(x2, width))
-        y1 = max(0, min(y1, height))
-        y2 = max(0, min(y2, height))
-
-        cropped_object = frame[y1:y2, x1:x2]
-
-        if cropped_object.size == 0:
+        cropped_object = crop_object(frame, detected)
+        if cropped_object is None:
             return detected
 
         started = perf_counter()
@@ -94,15 +80,3 @@ class RecognitionService:
             detected,
             similarity=similarity
         )
-
-    @staticmethod
-    def _bounding_box_area(
-            detected: DetectedObject
-    ) -> int:
-
-        if detected.bounding_box is None:
-            return 0
-
-        x1, y1, x2, y2 = detected.bounding_box
-
-        return max(0, x2 - x1) * max(0, y2 - y1)

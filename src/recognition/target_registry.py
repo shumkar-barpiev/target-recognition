@@ -1,4 +1,5 @@
 import hashlib
+import json
 from pathlib import Path
 
 import cv2
@@ -6,6 +7,8 @@ import numpy as np
 
 from src.models import Target
 from src.recognition.feature_extractor import FeatureExtractor
+from src.recognition.object_detector import ObjectDetector
+from src.recognition.object_crop import CROP_VERSION, crop_object, select_target_object
 
 
 class TargetRegistry:
@@ -13,9 +16,11 @@ class TargetRegistry:
     def __init__(
             self,
             feature_extractor: FeatureExtractor,
+            object_detector: ObjectDetector,
             cache_directory: Path | None = None
     ):
         self.feature_extractor = feature_extractor
+        self.object_detector = object_detector
         self.cache_directory = cache_directory
 
     def register(
@@ -31,6 +36,15 @@ class TargetRegistry:
             )
 
         reference_features = []
+        image_count = 0
+        cache_context = None
+        if self.cache_directory is not None:
+            cache_context = json.dumps({
+                "extractor": self.feature_extractor.CACHE_VERSION,
+                "detector": self.object_detector.cache_signature(),
+                "crop": CROP_VERSION,
+                "category": target.object_type.casefold(),
+            }, sort_keys=True).encode()
 
         supported_formats = {
             ".jpg", ".jpeg", ".png"
@@ -40,11 +54,12 @@ class TargetRegistry:
 
             if not image_path.is_file() or image_path.suffix.lower() not in supported_formats:
                 continue
+            image_count += 1
 
             cache_path = None
             if self.cache_directory is not None:
                 digest = hashlib.sha256(
-                    self.feature_extractor.CACHE_VERSION.encode() + image_path.read_bytes()
+                    cache_context + image_path.read_bytes()
                 ).hexdigest()
                 cache_path = self.cache_directory / f"{digest}.npy"
                 try:
@@ -65,7 +80,22 @@ class TargetRegistry:
                 print(f"Skipping invalid image: {image_path}")
                 continue
 
-            features = self.feature_extractor.extract(image)
+            detected = select_target_object(
+                self.object_detector.detect(image), target.object_type
+            )
+            if detected is None:
+                print(
+                    f"[TARGET] Skipping {image_path.name}: no detectable "
+                    f"'{target.object_type}'. Use a clearer photo of the target."
+                )
+                continue
+
+            cropped_object = crop_object(image, detected)
+            if cropped_object is None:
+                print(f"[TARGET] Skipping {image_path.name}: invalid object bounding box")
+                continue
+
+            features = self.feature_extractor.extract(cropped_object)
 
             if cache_path is not None:
                 try:
@@ -79,6 +109,10 @@ class TargetRegistry:
             print(f"[TARGET] Registered: {image_path.name}")
 
         if not reference_features:
-            raise ValueError("No valid target images found")
+            raise ValueError(
+                f"No valid target images found for '{target.object_type}' in {directory}. "
+                "Add clear photos where the detector can locate the target category."
+            )
 
+        print(f"[TARGET] Ready: {len(reference_features)}/{image_count} reference images usable")
         return reference_features

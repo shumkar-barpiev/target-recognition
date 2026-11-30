@@ -31,11 +31,15 @@ class PerformanceTests(unittest.TestCase):
             cv2.imwrite(str(photo), np.zeros((8, 8, 3), dtype=np.uint8))
             extractor = Mock(CACHE_VERSION="v1")
             extractor.extract.return_value = np.array([1., 0.], dtype=np.float32)
-            registry = TargetRegistry(extractor, directory / "cache")
+            detector = Mock()
+            detector.cache_signature.return_value = "detector-v1"
+            detector.detect.return_value = [DetectedObject("cup", .9, (0, 0, 8, 8))]
+            registry = TargetRegistry(extractor, detector, directory / "cache")
             target = Target("cup", photos)
             registry.register(target)
             registry.register(target)
             self.assertEqual(extractor.extract.call_count, 1)
+            self.assertEqual(detector.detect.call_count, 1)
             next((directory / "cache").glob("*.npy")).write_bytes(b"broken")
             registry.register(target)
             self.assertEqual(extractor.extract.call_count, 2)
@@ -45,12 +49,19 @@ class PerformanceTests(unittest.TestCase):
             extractor.CACHE_VERSION = "v2"
             registry.register(target)
             self.assertEqual(extractor.extract.call_count, 4)
+            detector.cache_signature.return_value = "detector-v2"
+            registry.register(target)
+            self.assertEqual(extractor.extract.call_count, 5)
 
     def test_empty_references_still_fail_with_cache_enabled(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
+            detector = Mock()
+            detector.cache_signature.return_value = "detector-v1"
             with self.assertRaisesRegex(ValueError, "No valid target images"):
-                TargetRegistry(Mock(), directory / "cache").register(Target("cup", directory))
+                TargetRegistry(Mock(CACHE_VERSION="v1"), detector, directory / "cache").register(
+                    Target("cup", directory)
+                )
 
     def test_timings_reset_when_feature_extraction_is_skipped(self):
         service = RecognitionService.__new__(RecognitionService)

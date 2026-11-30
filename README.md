@@ -6,15 +6,15 @@ object with reference photos of a specific target. The result controls three
 LEDs on Raspberry Pi; on a computer, the app shows a camera preview and prints
 simulated LED outputs.
 
-| Detection result | Output |
-| --- | --- |
-| Target category, similarity `0.40` or higher | Green |
-| Target category, similarity `0.20` to below `0.40` | Yellow |
-| Target category, similarity below `0.20`, or a different category | Red |
+| Detection result                                                       | Output |
+|------------------------------------------------------------------------| --- |
+| Target category, similarity `0.80` or higher                           | Green |
+| Target category, similarity `0.50` to below `0.80`                     | Yellow |
+| Target category, similarity below `0.50`, or a different category      | Red |
 | No detection, low confidence, or no similarity for the target category | Idle: all LEDs off |
 
 Similarity is a cosine score, not a probability. The default detection confidence
-threshold is `0.70`. Thresholds are configurable in `src/config.py` and need to
+threshold is `0.75`. Thresholds are configurable in `src/config.py` and need to
 be tested with the actual target and other objects.
 
 ## 1. Configure TARGET and reference photos
@@ -61,6 +61,35 @@ example `TARGET="cell phone"`, with photos in `src/data/targets/cell phone/`.
 Add several clear, tightly cropped photos of the **specific target object**, from
 different angles, as `.jpg`, `.jpeg`, or `.png` files. An empty folder prevents
 startup. Include the photos in the repository or copy them separately to the Pi.
+
+### How reference matching works
+
+Both reference photos and camera frames now use the same preparation:
+
+1. Detect the configured category with the same YOLO model and settings.
+2. Select the largest detection in that category and crop its bounding box,
+   clipping coordinates to the image boundaries.
+3. Resize the full crop while preserving its aspect ratio, adding padding to
+   make a 224 by 224 image. This keeps the top and bottom of tall objects instead
+   of cutting them off with a center crop.
+4. Convert BGR to RGB, apply ImageNet normalization, extract MobileNet features,
+   and compare normalized vectors using cosine similarity.
+
+Reference photos without a detectable target are skipped with a message. The
+startup summary reports how many photos were usable. If none are usable, startup
+fails with an explanation instead of silently extracting background features.
+Use clear photos where the whole object is visible and large enough to detect.
+When a photo contains multiple objects in the target category, the largest one
+is used; ideally include only the intended target in each reference photo.
+
+Live recognition also prefers the target category over larger unrelated objects.
+If multiple target-category objects are visible, only the largest is evaluated
+to keep Raspberry Pi computation bounded. Cropping reduces background content
+but does not segment the object or remove background inside its bounding box.
+
+After changing preprocessing, test the actual target and other objects again:
+higher similarity alone does not establish better identification accuracy.
+The configured similarity thresholds are unchanged and may need recalibration.
 
 The `TARGET` environment variable supplies both the category and reference-folder
 name for the Python `Target` object. Switching targets requires restarting the
@@ -172,8 +201,12 @@ small-object detection accuracy. Frames are read and discarded between
 recognition cycles without building an application frame queue; driver buffering
 can still add latency. The local preview retains the latest measured detection
 overlay between cycles. Reference features are cached in
-`outputs/reference_features/`; changed images or extractor versions cause a
-rebuild. Delete this directory to force regeneration. Live similarity scores
+`outputs/reference_features/`; changed images, target categories, detector
+weights/settings, crop versions, or extractor versions cause a rebuild. The old
+whole-image cache entries are not reused. Delete this directory to force
+regeneration. Reference detection is startup work; cached valid features skip
+detection and extraction on subsequent starts. Rejected photos are checked again.
+Live similarity scores
 are always recomputed for evaluated target-category detections.
 
 ### Optional: NCNN detector on Raspberry Pi
